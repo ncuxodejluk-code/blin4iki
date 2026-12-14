@@ -387,6 +387,13 @@
 
   function clamp(v, a, b){ return Math.min(b, Math.max(a, v)); }
 
+  function normalizeAmount(v, m){
+    if (!isFinite(v)) v = m.preset;
+    var step = (m.step && m.step > 0) ? m.step : 1;
+    var snapped = Math.round((v - m.min) / step) * step + m.min;
+    return clamp(snapped, m.min, m.max);
+  }
+
   /* ---------- тема ---------- */
   function applyTheme(t){
     document.documentElement.setAttribute('data-theme', t);
@@ -434,6 +441,7 @@
     input.value = Math.round(state.amount);
     slider.min = m.min; slider.max = m.max; slider.step = m.step;
     slider.value = clamp(state.amount, m.min, m.max);
+    slider.setAttribute('aria-label', m.label + ', ' + m.unit);
     inputLabel.textContent = m.label;
     inputUnit.textContent = m.unit;
     renderChips();
@@ -496,7 +504,7 @@
     var r = compute(state.mode, state.amount);
     state.mode = next;
     var v = (next === 'milk') ? r.milk : (next === 'flour' ? r.flour : r.batter);
-    state.amount = Math.round(v / 10) * 10;
+    state.amount = normalizeAmount(v, MODES[next]);
     selectTab(next);
     syncInputs();
     render();
@@ -559,22 +567,47 @@
         copyBtn.classList.remove('done');
       }, 1600);
     }
+    function fail(){
+      copyBtn.textContent = 'Не удалось скопировать';
+      copyBtn.classList.remove('done');
+      setTimeout(function(){
+        copyBtn.textContent = 'Скопировать рецепт';
+      }, 2500);
+    }
     if (navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(done, function(){ fallback(text, done); });
+      navigator.clipboard.writeText(text).then(done, function(){ fallback(text, done, fail); });
     } else {
-      fallback(text, done);
+      fallback(text, done, fail);
     }
   });
 
-  function fallback(text, done){
+  var copyFallbackEl = null;
+  function removeFallback(){
+    if (copyFallbackEl && copyFallbackEl.parentNode) copyFallbackEl.parentNode.removeChild(copyFallbackEl);
+    copyFallbackEl = null;
+  }
+  function fallback(text, done, fail){
+    removeFallback();
     var ta = document.createElement('textarea');
     ta.value = text;
+    ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
-    try { document.execCommand('copy'); done(); } catch(e){}
-    document.body.removeChild(ta);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch(e){ ok = false; }
+    if (ok){
+      document.body.removeChild(ta);
+      done();
+    } else {
+      copyFallbackEl = ta;
+      ta.select();
+      fail();
+    }
   }
 
   /* ---------- кнопка «наверх» ---------- */
